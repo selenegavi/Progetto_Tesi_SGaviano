@@ -1,0 +1,57 @@
+_wandb:
+    value:
+        cli_version: 0.23.1
+        e:
+            wgwhvss08wk6obea8iip359swdsk7k8f:
+                apple:
+                    ecpuCores: 4
+                    gpuCores: 8
+                    memoryGb: 16
+                    name: Apple M3
+                    pcpuCores: 4
+                    ramTotalBytes: "17179869184"
+                    swapTotalBytes: "3221225472"
+                args:
+                    - --app
+                    - .
+                    - --num-supernodes
+                    - "1000"
+                cpu_count: 8
+                cpu_count_logical: 8
+                disk:
+                    /:
+                        total: "245107195904"
+                        used: "224956604416"
+                email: selenegavi@gmail.com
+                executable: /Library/Frameworks/Python.framework/Versions/3.13/bin/python3.13
+                host: MacBook-Air-di-Selene.local
+                memory:
+                    total: "17179869184"
+                os: macOS-15.6.1-arm64-arm-64bit-Mach-O
+                program: /Library/Frameworks/Python.framework/Versions/3.13/bin/flower-simulation
+                python: CPython 3.13.2
+                root: /Users/selenegaviano/Desktop/Tesi/flower-tutorial
+                startedAt: "2025-12-14T11:43:06.223704Z"
+                writerId: wgwhvss08wk6obea8iip359swdsk7k8f
+        m: []
+        python_version: 3.13.2
+        t:
+            "1":
+                - 1
+                - 30
+                - 41
+                - 49
+                - 51
+            "2":
+                - 1
+                - 30
+                - 41
+                - 49
+                - 51
+            "3":
+                - 13
+                - 61
+            "4": 3.13.2
+            "5": 0.23.1
+            "12": 0.23.1
+            "13": darwin-arm64
