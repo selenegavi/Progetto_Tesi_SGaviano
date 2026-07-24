@@ -64,11 +64,8 @@ def load_dataset():
                 duplicati = df[0].duplicated().sum()
                 df.drop_duplicates(subset=[0],inplace = True)
                 print("Sono presenti", duplicati , "timestamp duplicati")
+                #df.info()
 
-                dt = df[0].diff().mean()   # differenza media tra due timestamp
-
-                frequenza = 1e9 / dt
-                print(frequenza)
                 
 
             # Nome della cartella (BSC, WLK, ...)
@@ -80,6 +77,12 @@ def load_dataset():
 
                 device = parti[1]
 
+                ID_Acquisizione = "_".join(parti[2:])
+                """
+                dt = df[0].diff().mean()   # differenza media tra due timestamp
+
+                frequenza = 1e9 / dt"""
+
                 df["Device"] = device
 
                 df["Activity"] = activity
@@ -88,13 +91,40 @@ def load_dataset():
 
                 df["Is_Outlier"] = False
 
+                df["ID_File"] = ID_Acquisizione
+                
                 dfs.append(df)
+               
+
+    
 #Creiamo un dataframe chiamato dataset, derivante dalla concatenazione dei singoli df, che vanno a creare dfs, ma in questo dataframe gli indici saranno continui
     dataset = pd.concat(dfs, ignore_index=True)
     print(dataset)
     return dataset
 
+def frequency_calculator(dataset):
+    results=[]
+    for (activity, device, id_file ), group in dataset.groupby(["Activity", "Device", "ID_File"]):
+        dt = group[0].diff().dropna()
+
+        f = 1e9 / dt
+
+        results.append({
+            "Activity" : activity,
+            "Device" : device,
+            "ID_File": id_file,
+            "F_min": f.min(),
+            "F_mean": f.mean(),
+            "F_max": f.max()
+        })
+    freq_df = pd.DataFrame(results)
+    return freq_df
+
 dataset = load_dataset()
+frequency = frequency_calculator(dataset)
+print(frequency.groupby("Device")["F_mean"].agg(["mean", "min", "max"]))
+print(frequency)
+
 print("Qui trovi i duplicati\n"
       ,dataset.duplicated()) #restituisce una serie di booleani che indica le righe duplicate
 
@@ -139,7 +169,20 @@ percentuale_cadute = (dataset['Falls_or_ADL']== 'FALLS').sum()/len(dataset)*100
 print("La percentuale delle cadute su tutto il dataset è ", percentuale_cadute, "%")
 percentuale_adl= (dataset['Falls_or_ADL']== 'ADL').sum()/len(dataset)*100
 print("La percentuale delle non cadute su tutto il dataset è ", percentuale_adl, "%")
+"""
+#DIVIDIAMO IL DATASET IN FINESTRE TEMPORALI (WINDOWING)
+num_dup = dataset.duplicated(subset=[0, "Device", "Activity", "ID_File"]).sum()
+print(num_dup)
+duplicati = dataset[dataset.duplicated(subset=[0, "Device", "Activity", "ID_File"], keep=False)]
+print(duplicati.sort_values([0, "Device", "Activity", "ID_File"]))
 
+
+pivot = dataset.pivot(
+    index=["Activity",0, "ID_File", "Falls_or_ADL", "Is_Outlier"],          # Timestamp
+    columns="Device",
+    values=[1, 2, 3]
+)
+print(pivot)"""
 
 """
 
