@@ -4,6 +4,48 @@ import numpy as np
 from sklearn.preprocessing import MinMaxScaler
 import os
 import matplotlib.pyplot as plt
+from scipy.stats import hmean 
+
+def extract_features(window):
+    features = {}
+    for col in [1,2,3]:
+        features[f"{col}_mean"] = window[col].mean()
+        features[f"{col}_std"] = window[col].std()
+        features[f"{col}_variance"] = window[col].var()
+        features[f"{col}_median"] = window[col].median()
+        features[f"{col}_min"] = window[col].min()
+        features[f"{col}_max"] = window[col].max()
+        features[f"{col}_90th_percentile"] = window[col].quantile(0.9)
+        #features[f"{col}_harmonic_mean"] = hmean(window[col])
+        features[f"{col}_signal_energy"] = (window[col]**2).sum()
+
+    features["cov_xy"] = window[1].cov(window[2])
+    features["cov_xz"] = window[1].cov(window[3])
+    features["cov_yz"] = window[2].cov(window[3])
+
+    features["corr_xy"] = window[1].corr(window[2])
+    features["corr_xz"] = window[1].corr(window[3])
+    features["corr_yz"] = window[2].corr(window[3])
+
+    return features
+    
+"""Crea delle finestre temporali parzialmente sovrapposte (secondo il valore impostato di overlap)"""
+def create_windows(group,window_sizens, overlap_ns):
+    windows= []
+    start = group[0].min()
+    end = group[0].max()
+
+    while start + window_sizens <= end:
+
+        window = group[(group[0] >= start) & (group[0] < start + window_sizens)]
+
+        windows.append(window)
+
+        start += overlap_ns
+
+    return windows
+
+
 
 def outliers_identifier(dataset):
     for (activity, device), group in dataset.groupby(["Activity", "Device"]):
@@ -17,15 +59,15 @@ def outliers_identifier(dataset):
                 lower_bound = mean - 2 * std #definisce i confini della media +- 2*std per individuare gli outliers
                 upper_bound = mean + 2 * std #definisce i confini della media +- 2*std per individuare gli outliers
 
-                print(lower_bound)
-                print(upper_bound)
+                #print(lower_bound)
+                #print(upper_bound)
 
                 mask = (group[i] < lower_bound) | (group[i] > upper_bound)
 
                 dataset.loc[group.index[mask], "Is_Outlier"] = True
 
 
-                print(activity, device,"completato")
+                #print(activity, device,"completato")
 
     
     return dataset
@@ -33,6 +75,30 @@ def outliers_identifier(dataset):
 
 #Creiamo un dataframe (dfs), in cui riporteremo i dati letti in tutti i file del dataset e aggiungeremo una caratteristica, ovvero 'Activity',
 #che preleveremo dal nome del file da cui sono stati estratti i dati
+
+def frequency_calculator(dataset):
+    results=[]
+    for (activity, device, id_file ), group in dataset.groupby(["Activity", "Device", "ID_File"]):
+        dt = group[0].diff().dropna()
+        print((dt < 5).mean()*100)#individua la percentuale di intervalli tra una misurazione e l'altra inferiore a 5ms
+        std_periodo = dt.std()/1e6
+
+        f = 1e9 / dt
+
+        results.append({
+            "Activity" : activity,
+            "Device" : device,
+            "ID_File": id_file,
+            "F_min": f.min(),
+            "F_mean": f.mean(),
+            "F_max": f.max(),
+            "Std_periodo": std_periodo,
+            "Percentuale_minore_5ms": ((dt/1e6) < 5).mean()*100,
+            "Percentuale_minore_11ms": ((dt/1e6)< 11).mean()*100,
+        })
+    freq_df = pd.DataFrame(results)
+    return freq_df
+
 def load_dataset():
     dfs = []
 
@@ -102,28 +168,31 @@ def load_dataset():
     print(dataset)
     return dataset
 
-def frequency_calculator(dataset):
-    results=[]
-    for (activity, device, id_file ), group in dataset.groupby(["Activity", "Device", "ID_File"]):
-        dt = group[0].diff().dropna()
 
-        f = 1e9 / dt
-
-        results.append({
-            "Activity" : activity,
-            "Device" : device,
-            "ID_File": id_file,
-            "F_min": f.min(),
-            "F_mean": f.mean(),
-            "F_max": f.max()
-        })
-    freq_df = pd.DataFrame(results)
-    return freq_df
 
 dataset = load_dataset()
 frequency = frequency_calculator(dataset)
+#frequency_std = frequency[frequency["Std_periodo"] > 0.4].sort_values("Std_periodo", ascending=False)
 print(frequency.groupby("Device")["F_mean"].agg(["mean", "min", "max"]))
+#print(frequency_std.groupby("Device")["F_mean"].agg(["mean", "min", "max"]))
 print(frequency)
+#print("I file che riportano la deviazione standard del periodo anomala sono: ",len(frequency_std), "\n", frequency_std)
+for (activity, device, id_file), group in dataset.groupby(["Activity", "Device", "ID_File"]):
+    windows = create_windows(
+        group,
+        window_sizens = 2000000000,
+        overlap_ns = 1000000000
+    )
+
+all_features = []
+
+for window in windows:
+    features = extract_features(window)
+    all_features.append(features)
+
+features_df = pd.DataFrame(all_features)
+print(features_df)
+print(features_df.shape)
 
 print("Qui trovi i duplicati\n"
       ,dataset.duplicated()) #restituisce una serie di booleani che indica le righe duplicate
@@ -182,7 +251,7 @@ pivot = dataset.pivot(
     columns="Device",
     values=[1, 2, 3]
 )
-print(pivot)"""
+print(pivot)-----> troppi NaN, l'accelerometro ha frequenze di campionamento diverse dagli altri due strumenti"""
 
 """
 
