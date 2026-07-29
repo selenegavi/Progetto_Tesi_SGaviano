@@ -5,6 +5,8 @@ from sklearn.preprocessing import MinMaxScaler
 import os
 import matplotlib.pyplot as plt
 from scipy.stats import hmean 
+from sklearn.model_selection import train_test_split
+
 
 def extract_features(window):
     features = {}
@@ -26,6 +28,11 @@ def extract_features(window):
     features["corr_xy"] = window[1].corr(window[2])
     features["corr_xz"] = window[1].corr(window[3])
     features["corr_yz"] = window[2].corr(window[3])
+    for (activity, device, id_file), group in window.groupby(["Activity", "Device", "ID_File"]):
+
+        features["Activity"] = activity
+        features["Device"] = device
+        features["ID_File"] = id_file 
 
     return features
     
@@ -137,6 +144,7 @@ def load_dataset():
             # Nome della cartella (BSC, WLK, ...)
                 activity = os.path.basename(root)
                 falls_or_adl = os.path.basename(os.path.dirname(root))
+                subj = os.path.basename(os.path.dirname(os.path.dirname(root)))
                 nome_file = file.replace(".txt", "")
 
                 parti = nome_file.split("_")
@@ -158,6 +166,8 @@ def load_dataset():
                 df["Is_Outlier"] = False
 
                 df["ID_File"] = ID_Acquisizione
+
+                df["Subj"] = subj
                 
                 dfs.append(df)
                
@@ -177,7 +187,7 @@ print(frequency.groupby("Device")["F_mean"].agg(["mean", "min", "max"]))
 #print(frequency_std.groupby("Device")["F_mean"].agg(["mean", "min", "max"]))
 print(frequency)
 #print("I file che riportano la deviazione standard del periodo anomala sono: ",len(frequency_std), "\n", frequency_std)
-for (activity, device, id_file), group in dataset.groupby(["Activity", "Device", "ID_File"]):
+for (activity, subj, device, id_file), group in dataset.groupby(["Activity", "Device", "ID_File", "Subj"]):
     windows = create_windows(
         group,
         window_sizens = 2000000000,
@@ -191,8 +201,17 @@ for window in windows:
     all_features.append(features)
 
 features_df = pd.DataFrame(all_features)
-print(features_df)
+print(features_df[["Activity", "ID_File", "Device","1_mean", "1_std", "1_signal_energy"]].head())
 print(features_df.shape)
+
+#DIVISIONE DEI DATI DI TRAIN E DATI DI TEST
+
+X = features_df.drop(columns = ["Activity"])
+Y = features_df["Activity"]
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, Y, test_size=0.3, random_state = 99)
+
 
 print("Qui trovi i duplicati\n"
       ,dataset.duplicated()) #restituisce una serie di booleani che indica le righe duplicate
