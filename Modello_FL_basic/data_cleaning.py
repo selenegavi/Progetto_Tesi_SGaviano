@@ -28,11 +28,13 @@ def extract_features(window):
     features["corr_xy"] = window[1].corr(window[2])
     features["corr_xz"] = window[1].corr(window[3])
     features["corr_yz"] = window[2].corr(window[3])
-    for (activity, device, id_file), group in window.groupby(["Activity", "Device", "ID_File"]):
+    for (activity, device, id_file,subj, fallsoradl), group in window.groupby(["Activity", "Device", "ID_File", "Subj", "FALLS_or_ADL"]):
 
         features["Activity"] = activity
         features["Device"] = device
         features["ID_File"] = id_file 
+        features["Subj"] = subj
+        features["FALLS_or_ADL"] = fallsoradl
 
     return features
     
@@ -161,7 +163,7 @@ def load_dataset():
 
                 df["Activity"] = activity
 
-                df["Falls_or_ADL"] = falls_or_adl
+                df["FALLS_or_ADL"] = falls_or_adl
 
                 df["Is_Outlier"] = False
 
@@ -187,7 +189,7 @@ print(frequency.groupby("Device")["F_mean"].agg(["mean", "min", "max"]))
 #print(frequency_std.groupby("Device")["F_mean"].agg(["mean", "min", "max"]))
 print(frequency)
 #print("I file che riportano la deviazione standard del periodo anomala sono: ",len(frequency_std), "\n", frequency_std)
-for (activity, subj, device, id_file), group in dataset.groupby(["Activity", "Device", "ID_File", "Subj"]):
+for (activity,device, id_file, subj, falls_or_adl), group in dataset.groupby(["Activity", "Device", "ID_File", "Subj", "FALLS_or_ADL"]):
     windows = create_windows(
         group,
         window_sizens = 2000000000,
@@ -206,8 +208,10 @@ print(features_df.shape)
 
 #DIVISIONE DEI DATI DI TRAIN E DATI DI TEST
 
-X = features_df.drop(columns = ["Activity"])
-Y = features_df["Activity"]
+X = features_df.drop(columns = ["FALLS_or_ADL"])
+Y = features_df["FALLS_or_ADL"]
+print(X)
+print(Y)
 
 X_train, X_test, y_train, y_test = train_test_split(
     X, Y, test_size=0.3, random_state = 99)
@@ -253,9 +257,9 @@ print("Il totale di righe che contengono valori mancanti sono\n", dataset.isnull
 
 #DETERMINIAMO LA PERCENTUALE DI CADUTE VS NON CADUTE NEL DATASET
 print(len(dataset))
-percentuale_cadute = (dataset['Falls_or_ADL']== 'FALLS').sum()/len(dataset)*100
+percentuale_cadute = (dataset['FALLS_or_ADL']== 'FALLS').sum()/len(dataset)*100
 print("La percentuale delle cadute su tutto il dataset è ", percentuale_cadute, "%")
-percentuale_adl= (dataset['Falls_or_ADL']== 'ADL').sum()/len(dataset)*100
+percentuale_adl= (dataset['FALLS_or_ADL']== 'ADL').sum()/len(dataset)*100
 print("La percentuale delle non cadute su tutto il dataset è ", percentuale_adl, "%")
 """
 #DIVIDIAMO IL DATASET IN FINESTRE TEMPORALI (WINDOWING)
