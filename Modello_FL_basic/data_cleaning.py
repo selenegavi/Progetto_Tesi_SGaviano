@@ -6,6 +6,9 @@ import os
 import matplotlib.pyplot as plt
 from scipy.stats import hmean 
 from sklearn.model_selection import train_test_split
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import IsolationForest
+from sklearn.metrics import accuracy_score, classification_report
 
 
 def extract_features(window):
@@ -28,13 +31,15 @@ def extract_features(window):
     features["corr_xy"] = window[1].corr(window[2])
     features["corr_xz"] = window[1].corr(window[3])
     features["corr_yz"] = window[2].corr(window[3])
-    for (activity, device, id_file,subj, fallsoradl), group in window.groupby(["Activity", "Device", "ID_File", "Subj", "FALLS_or_ADL"]):
+    """
+    for (activity, device, id_file,subj, fallsoradl, isoutlier), group in window.groupby(["Activity", "Device", "ID_File", "Subj", "FALLS_or_ADL", "Is_Outlier"]):
 
         features["Activity"] = activity
         features["Device"] = device
         features["ID_File"] = id_file 
         features["Subj"] = subj
         features["FALLS_or_ADL"] = fallsoradl
+        features["Is_Outlier"] = fallsoradl"""
 
     return features
     
@@ -189,32 +194,40 @@ print(frequency.groupby("Device")["F_mean"].agg(["mean", "min", "max"]))
 #print(frequency_std.groupby("Device")["F_mean"].agg(["mean", "min", "max"]))
 print(frequency)
 #print("I file che riportano la deviazione standard del periodo anomala sono: ",len(frequency_std), "\n", frequency_std)
-for (activity,device, id_file, subj, falls_or_adl), group in dataset.groupby(["Activity", "Device", "ID_File", "Subj", "FALLS_or_ADL"]):
+all_features = []
+windows = []
+for (activity,device, id_file, subj, falls_or_adl, isoutlier), group in dataset.groupby(["Activity", "Device", "ID_File", "Subj", "FALLS_or_ADL", "Is_Outlier"]):
     windows = create_windows(
         group,
         window_sizens = 2000000000,
         overlap_ns = 1000000000
     )
-
-all_features = []
-
-for window in windows:
-    features = extract_features(window)
-    all_features.append(features)
+    
+    for window in windows:
+        
+        features = extract_features(window)
+        features["Activity"] = activity
+        features["Device"] = device
+        features["ID_File"] = id_file 
+        features["Subj"] = subj
+        features["FALLS_or_ADL"] = falls_or_adl
+        features["Is_Outlier"] = isoutlier
+        all_features.append(features)
 
 features_df = pd.DataFrame(all_features)
+print(features_df.isna().sum().sort_values(ascending=False))
+nan_files = (
+    features_df[features_df.isna().any(axis=1)]
+    .groupby(["ID_File", "Device", "Activity", "Subj", "FALLS_or_ADL"])
+    .size()
+    .sort_values(ascending=False)
+)
+
+print("NaN per file: \n", nan_files)
 print(features_df[["Activity", "ID_File", "Device","1_mean", "1_std", "1_signal_energy"]].head())
 print(features_df.shape)
 
-#DIVISIONE DEI DATI DI TRAIN E DATI DI TEST
 
-X = features_df.drop(columns = ["FALLS_or_ADL"])
-Y = features_df["FALLS_or_ADL"]
-print(X)
-print(Y)
-
-X_train, X_test, y_train, y_test = train_test_split(
-    X, Y, test_size=0.3, random_state = 99)
 
 
 print("Qui trovi i duplicati\n"
@@ -241,7 +254,6 @@ df1 = df.drop(columns=['Name', 'Ticket', 'Cabin']) #df.drop(columns=[])---> elim
 #dataset[colonnainteressata] = dataset[colonnainteressata].fillna(dataset[colonnainteressata].mean()) #fillna()----> riempie i valori mancanti con valori specificati
 
 
-
 #INDIVIDUAZIONE DEGLI OUTLIERS E INSERIMENTO FLAG.
 dataset = outliers_identifier(dataset)
 print(dataset)
@@ -261,30 +273,68 @@ percentuale_cadute = (dataset['FALLS_or_ADL']== 'FALLS').sum()/len(dataset)*100
 print("La percentuale delle cadute su tutto il dataset è ", percentuale_cadute, "%")
 percentuale_adl= (dataset['FALLS_or_ADL']== 'ADL').sum()/len(dataset)*100
 print("La percentuale delle non cadute su tutto il dataset è ", percentuale_adl, "%")
-"""
-#DIVIDIAMO IL DATASET IN FINESTRE TEMPORALI (WINDOWING)
-num_dup = dataset.duplicated(subset=[0, "Device", "Activity", "ID_File"]).sum()
-print(num_dup)
-duplicati = dataset[dataset.duplicated(subset=[0, "Device", "Activity", "ID_File"], keep=False)]
-print(duplicati.sort_values([0, "Device", "Activity", "ID_File"]))
+
+#DIVISIONE DEI DATI DI TRAIN E DATI DI TEST
+
+X = features_df.drop(columns = ["FALLS_or_ADL","Activity"])
+Y = features_df["FALLS_or_ADL"]
+print("Totale NaN in X:", X.isna().sum().sum())
+print("Totale NaN in Y:", Y.isna().sum().sum())
+print(features_df["FALLS_or_ADL"].value_counts(),"\n")
+print(X.value_counts())
+print(Y.value_counts())
+
+"""PRIMA DI PASSARE LE FEATURES A RANDOM FOREST E' NECESSARIO TRASFORMARE LE FEATURES CHE CONTENGONO STRINGHE IN FEATURES NUMERICHE
+    UTILIZZANDO IL ONE HOT ENCODING"""
+
+X= pd.get_dummies(X, columns=['Device', 'Subj'], prefix=['device', 'Subj'])
+#Y= pd.get_dummies(Y, columns=['FALLS_or_ADL'], prefix='FALLS_or_ADL')
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, Y, test_size=0.3, random_state = 99, stratify = Y)
+
+#ALLENAMENTO DI ISOLATION FOREST. PRENDIAMO SOLO I DATI RELATIVI ALLE ATTVIITA' QUOTIDIANE PER INDIVIDUARE LE ANOMALIE RISPETTO A QUESTI (LE CADUTE)
+
+if_classifier = IsolationForest(n_estimators = 100, random_state= 42)
+if_classifier.fit(X_train[y_train == "ADL"])
+
+#SI EFFETTUA LA PREDIZIONE SUI DATI DI TEST
+
+y_predif = if_classifier.predict(X_test)
+y_predif = np.where(y_predif == -1, "FALLS", "ADL")
+print("Distribuzione y_test:")
+print(y_test.value_counts())
+
+print("Distribuzione predizioni:")
+print(pd.Series(y_predif).value_counts())
+
+#SI CONTROLLA L'ACCURATEZZA DEL MODELLO E SI STAMPANO I RISULTATI DEL CAMPIONE DI PREDIZIONE
+
+accuracy_if = accuracy_score(y_test, y_predif)
+classification_rep_if = classification_report(y_test, y_predif)
+
+print(f"Accuracy: {accuracy_if:.2f}")
+print("\nClassification Report:\n", classification_rep_if)
+
+Y= pd.get_dummies(Y, columns=['FALLS_or_ADL'], prefix='FALLS_or_ADL')
+X_train, X_test, y_train, y_test = train_test_split(
+    X, Y, test_size=0.3, random_state = 99, stratify = Y)
+
+#ALLENAMENTO DI UN CLASSIFICATORE RANDOM FOREST
+
+rf_classifier = RandomForestClassifier(n_estimators=100, random_state=42)
+rf_classifier.fit(X_train, y_train)
+
+#SI EFFETTUA LA PREDIZIONE SUI DATI DI TEST
+
+y_pred = rf_classifier.predict(X_test)
+
+#SI CONTROLLA L'ACCURATEZZA DEL MODELLO E SI STAMPANO I RISULTATI DEL CAMPIONE DI PREDIZIONE
+
+accuracy_rf = accuracy_score(y_test, y_pred)
+classification_rep_rf = classification_report(y_test, y_pred)
+
+print(f"Accuracy: {accuracy_rf:.2f}")
+print("\nClassification Report:\n", classification_rep_rf)
 
 
-pivot = dataset.pivot(
-    index=["Activity",0, "ID_File", "Falls_or_ADL", "Is_Outlier"],          # Timestamp
-    columns="Device",
-    values=[1, 2, 3]
-)
-print(pivot)-----> troppi NaN, l'accelerometro ha frequenze di campionamento diverse dagli altri due strumenti"""
-
-"""
-
-X = df3[['Pclass','Sex','Age', 'SibSp','Parch','Fare','Embarked']] #separiamo le feature indipendenti
-Y = df3['Survived'] #dai valori target
-
-scaler = MinMaxScaler(feature_range=(0, 1)) #trasforma i valori delle features a valori che appartengono a un range specifico
-#preserva la distribuzione originale e assicura che il valore minimo venga mappato a 0 e il massimo a 1
-
-num_col_ = [col for col in X.columns if X[col].dtype != 'str']
-x1 = X
-x1[num_col_] = scaler.fit_transform(x1[num_col_])
-print(x1.head())"""
