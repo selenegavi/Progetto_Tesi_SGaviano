@@ -5,10 +5,11 @@ from sklearn.preprocessing import MinMaxScaler
 import os
 import matplotlib.pyplot as plt
 from scipy.stats import hmean 
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import GroupShuffleSplit
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.ensemble import IsolationForest
 from sklearn.metrics import accuracy_score, classification_report
+
 
 
 def extract_features(window):
@@ -196,7 +197,7 @@ print(frequency)
 #print("I file che riportano la deviazione standard del periodo anomala sono: ",len(frequency_std), "\n", frequency_std)
 all_features = []
 windows = []
-for (activity,device, id_file, subj, falls_or_adl, isoutlier), group in dataset.groupby(["Activity", "Device", "ID_File", "Subj", "FALLS_or_ADL", "Is_Outlier"]):
+for (activity, id_file, subj, falls_or_adl), group in dataset.groupby(["Activity", "ID_File", "Subj", "FALLS_or_ADL"]):
     windows = create_windows(
         group,
         window_sizens = 2000000000,
@@ -204,27 +205,30 @@ for (activity,device, id_file, subj, falls_or_adl, isoutlier), group in dataset.
     )
     
     for window in windows:
-        
-        features = extract_features(window)
-        features["Activity"] = activity
-        features["Device"] = device
-        features["ID_File"] = id_file 
-        features["Subj"] = subj
-        features["FALLS_or_ADL"] = falls_or_adl
-        features["Is_Outlier"] = isoutlier
-        all_features.append(features)
+        row={}
+        for device, device_group in window.groupby("Device"):
+            features = extract_features(device_group)
+            for key, value in features.items():
+                row[f"{device}_{key}"] = value
+
+            row["Activity"] = activity
+            row["ID_File"] = id_file 
+            row["Subj"] = subj
+            row["FALLS_or_ADL"] = falls_or_adl
+            all_features.append(row)
 
 features_df = pd.DataFrame(all_features)
 print(features_df.isna().sum().sort_values(ascending=False))
 nan_files = (
     features_df[features_df.isna().any(axis=1)]
-    .groupby(["ID_File", "Device", "Activity", "Subj", "FALLS_or_ADL"])
+    .groupby(["ID_File", "Activity", "FALLS_or_ADL"])
     .size()
     .sort_values(ascending=False)
 )
 
+#feature_df_withoutsubj = features_df[~features_df["Subj"].isin(["sub1", "sub6", "sub12", "sub13", "sub14", "sub15", "sub16", "sub17", "sub18", "sub19", "sub20",  ])]
 print("NaN per file: \n", nan_files)
-print(features_df[["Activity", "ID_File", "Device","1_mean", "1_std", "1_signal_energy"]].head())
+print(features_df.head())
 print(features_df.shape)
 
 
@@ -276,7 +280,7 @@ print("La percentuale delle non cadute su tutto il dataset è ", percentuale_adl
 
 #DIVISIONE DEI DATI DI TRAIN E DATI DI TEST
 
-X = features_df.drop(columns = ["FALLS_or_ADL","Activity"])
+X = features_df.drop(columns = ["FALLS_or_ADL","Activity", "Subj"])
 Y = features_df["FALLS_or_ADL"]
 print("Totale NaN in X:", X.isna().sum().sum())
 print("Totale NaN in Y:", Y.isna().sum().sum())
@@ -287,11 +291,24 @@ print(Y.value_counts())
 """PRIMA DI PASSARE LE FEATURES A RANDOM FOREST E' NECESSARIO TRASFORMARE LE FEATURES CHE CONTENGONO STRINGHE IN FEATURES NUMERICHE
     UTILIZZANDO IL ONE HOT ENCODING"""
 
-X= pd.get_dummies(X, columns=['Device', 'Subj'], prefix=['device', 'Subj'])
-#Y= pd.get_dummies(Y, columns=['FALLS_or_ADL'], prefix='FALLS_or_ADL')
+groups= features_df["Subj"]
+gss = GroupShuffleSplit(
+    n_splits=1,
+    test_size=0.3,
+    random_state=99
+)
+#GROUPSHUFFLESPLIT CI FORNISCE SOLO GLI INDICI DELLE RIGHE DEL DATAFRAME DA INSIERIRE NEL DATAFRAME DI TRAIN E DI TEST
 
-X_train, X_test, y_train, y_test = train_test_split(
-    X, Y, test_size=0.3, random_state = 99, stratify = Y)
+train_idx, test_idx = next(
+    gss.split(X, Y, groups=groups)
+)
+#SIAMO POI NOI A DOVER DIRE A PANDAS DI PRENDERE QUELLE RIGHE DEL DATAFRAME X E Y PER IL TEST E TRAIN 
+
+X_train = X.iloc[train_idx]
+X_test = X.iloc[test_idx]
+
+y_train = Y.iloc[train_idx]
+y_test = Y.iloc[test_idx]
 
 #ALLENAMENTO DI ISOLATION FOREST. PRENDIAMO SOLO I DATI RELATIVI ALLE ATTVIITA' QUOTIDIANE PER INDIVIDUARE LE ANOMALIE RISPETTO A QUESTI (LE CADUTE)
 
@@ -316,9 +333,9 @@ classification_rep_if = classification_report(y_test, y_predif)
 print(f"Accuracy: {accuracy_if:.2f}")
 print("\nClassification Report:\n", classification_rep_if)
 
-Y= pd.get_dummies(Y, columns=['FALLS_or_ADL'], prefix='FALLS_or_ADL')
-X_train, X_test, y_train, y_test = train_test_split(
-    X, Y, test_size=0.3, random_state = 99, stratify = Y)
+#Y= pd.get_dummies(Y, columns=['FALLS_or_ADL'], prefix='FALLS_or_ADL')
+#X_train, X_test, y_train, y_test = train_test_split(
+    #X, Y, test_size=0.3, random_state = 99, stratify = Y)
 
 #ALLENAMENTO DI UN CLASSIFICATORE RANDOM FOREST
 
@@ -336,5 +353,7 @@ classification_rep_rf = classification_report(y_test, y_pred)
 
 print(f"Accuracy: {accuracy_rf:.2f}")
 print("\nClassification Report:\n", classification_rep_rf)
+
+
 
 
