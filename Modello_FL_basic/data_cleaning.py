@@ -226,11 +226,14 @@ nan_files = (
     .sort_values(ascending=False)
 )
 
-#feature_df_withoutsubj = features_df[~features_df["Subj"].isin(["sub1", "sub6", "sub12", "sub13", "sub14", "sub15", "sub16", "sub17", "sub18", "sub19", "sub20",  ])]
 print("NaN per file: \n", nan_files)
 print(features_df.head())
 print(features_df.shape)
 
+#ELIMINAZIONE DELLE RIGHE DEI FACENTI RIFERIMENTO A FINESTRE CON DATI APPARTENENTI A SOGGETTI CHE HANNO SOLO FALLS
+
+feature_df_notonlyfalls = features_df[~features_df["Subj"].isin(["sub1", "sub6", "sub12", "sub13", "sub14", "sub15", "sub16", "sub17", "sub18", "sub19", "sub20", "sub21", "sub29", "sub30", "sub31" ])]
+print("Questo è il dataframe senza le righe dei soggetti che hanno solo cadute \n", feature_df_notonlyfalls[["acc_1_mean","Subj"]])
 
 
 
@@ -354,6 +357,81 @@ classification_rep_rf = classification_report(y_test, y_pred)
 print(f"Accuracy: {accuracy_rf:.2f}")
 print("\nClassification Report:\n", classification_rep_rf)
 
+#IL NOSTRO OBIETTIVO ORA è RIALLENARE I MODELLI CON UN DATAFRAME CHE ESCLUDE I SOGGETTI CHE HANNO EFFETTUATO SOLO CADUTE
 
 
+#DIVISIONE DEI DATI DI TRAIN E DATI DI TEST
 
+X = feature_df_notonlyfalls.drop(columns = ["FALLS_or_ADL","Activity", "Subj"])
+Y = feature_df_notonlyfalls["FALLS_or_ADL"]
+print("Totale NaN in X:", X.isna().sum().sum())
+print("Totale NaN in Y:", Y.isna().sum().sum())
+print(feature_df_notonlyfalls["FALLS_or_ADL"].value_counts(),"\n")
+print(X.value_counts())
+print(Y.value_counts())
+
+"""PRIMA DI PASSARE LE FEATURES A RANDOM FOREST E' NECESSARIO TRASFORMARE LE FEATURES CHE CONTENGONO STRINGHE IN FEATURES NUMERICHE
+    UTILIZZANDO IL ONE HOT ENCODING"""
+
+groups= feature_df_notonlyfalls["Subj"]
+gss = GroupShuffleSplit(
+    n_splits=1,
+    test_size=0.3,
+    random_state=99
+)
+#GROUPSHUFFLESPLIT CI FORNISCE SOLO GLI INDICI DELLE RIGHE DEL DATAFRAME DA INSIERIRE NEL DATAFRAME DI TRAIN E DI TEST
+
+train_idx, test_idx = next(
+    gss.split(X, Y, groups=groups)
+)
+#SIAMO POI NOI A DOVER DIRE A PANDAS DI PRENDERE QUELLE RIGHE DEL DATAFRAME X E Y PER IL TEST E TRAIN 
+
+X_train_notonlyfalls = X.iloc[train_idx]
+X_test_notonlyfalls = X.iloc[test_idx]
+
+y_train_notonlyfalls = Y.iloc[train_idx]
+y_test_notonlyfalls = Y.iloc[test_idx]
+
+#ALLENAMENTO DI ISOLATION FOREST. PRENDIAMO SOLO I DATI RELATIVI ALLE ATTVIITA' QUOTIDIANE PER INDIVIDUARE LE ANOMALIE RISPETTO A QUESTI (LE CADUTE)
+
+if_classifier_notonlyfalls = IsolationForest(n_estimators = 100, random_state= 42)
+if_classifier_notonlyfalls.fit(X_train_notonlyfalls[y_train_notonlyfalls == "ADL"])
+
+#SI EFFETTUA LA PREDIZIONE SUI DATI DI TEST
+
+y_predif_notonlyfalls = if_classifier_notonlyfalls.predict(X_test_notonlyfalls)
+y_predif_notonlyfalls = np.where(y_predif_notonlyfalls == -1, "FALLS", "ADL")
+print("Distribuzione y_test:")
+print(y_test_notonlyfalls.value_counts())
+
+print("Distribuzione predizioni:")
+print(pd.Series(y_predif_notonlyfalls).value_counts())
+
+#SI CONTROLLA L'ACCURATEZZA DEL MODELLO E SI STAMPANO I RISULTATI DEL CAMPIONE DI PREDIZIONE
+
+accuracy_if_notonlyfalls = accuracy_score(y_test_notonlyfalls, y_predif_notonlyfalls)
+classification_rep_if_notonlyfalls = classification_report(y_test_notonlyfalls, y_predif_notonlyfalls)
+print("Ecco i risultati dell'allenamento di Isolation Forest con i dati relativi ai soggetti che hanno effettuato sia attività quotidiane che cadute\n")
+print(f"Accuracy: {accuracy_if_notonlyfalls:.2f}")
+print("\nClassification Report:\n", classification_rep_if_notonlyfalls)
+
+#Y= pd.get_dummies(Y, columns=['FALLS_or_ADL'], prefix='FALLS_or_ADL')
+#X_train, X_test, y_train, y_test = train_test_split(
+    #X, Y, test_size=0.3, random_state = 99, stratify = Y)
+
+#ALLENAMENTO DI UN CLASSIFICATORE RANDOM FOREST
+
+rf_classifier_notonlyfalls = RandomForestClassifier(n_estimators=100, random_state=42)
+rf_classifier_notonlyfalls.fit(X_train_notonlyfalls, y_train_notonlyfalls)
+
+#SI EFFETTUA LA PREDIZIONE SUI DATI DI TEST
+
+y_pred_notonlyfalls = rf_classifier_notonlyfalls.predict(X_test_notonlyfalls)
+
+#SI CONTROLLA L'ACCURATEZZA DEL MODELLO E SI STAMPANO I RISULTATI DEL CAMPIONE DI PREDIZIONE
+print("Ecco i risultati dell'allenamento di Random Forest con i dati relativi ai soggetti che hanno effettuato sia attività quotidiane che cadute\n")
+accuracy_rf_notonlyfalls = accuracy_score(y_test_notonlyfalls, y_pred_notonlyfalls)
+classification_rep_rf_notonlyfalls = classification_report(y_test_notonlyfalls, y_pred_notonlyfalls)
+
+print(f"Accuracy: {accuracy_rf_notonlyfalls:.2f}")
+print("\nClassification Report:\n", classification_rep_rf_notonlyfalls)
