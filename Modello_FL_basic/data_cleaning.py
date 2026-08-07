@@ -189,53 +189,8 @@ def load_dataset():
 
 
 dataset = load_dataset()
-frequency = frequency_calculator(dataset)
-#frequency_std = frequency[frequency["Std_periodo"] > 0.4].sort_values("Std_periodo", ascending=False)
-print(frequency.groupby("Device")["F_mean"].agg(["mean", "min", "max"]))
-#print(frequency_std.groupby("Device")["F_mean"].agg(["mean", "min", "max"]))
-print(frequency)
-#print("I file che riportano la deviazione standard del periodo anomala sono: ",len(frequency_std), "\n", frequency_std)
-all_features = []
-windows = []
-for (activity, id_file, subj, falls_or_adl), group in dataset.groupby(["Activity", "ID_File", "Subj", "FALLS_or_ADL"]):
-    windows = create_windows(
-        group,
-        window_sizens = 2000000000,
-        overlap_ns = 1000000000
-    )
-    
-    for window in windows:
-        row={}
-        for device, device_group in window.groupby("Device"):
-            features = extract_features(device_group)
-            for key, value in features.items():
-                row[f"{device}_{key}"] = value
 
-            row["Activity"] = activity
-            row["ID_File"] = id_file 
-            row["Subj"] = subj
-            row["FALLS_or_ADL"] = falls_or_adl
-            all_features.append(row)
-
-features_df = pd.DataFrame(all_features)
-print(features_df.isna().sum().sort_values(ascending=False))
-nan_files = (
-    features_df[features_df.isna().any(axis=1)]
-    .groupby(["ID_File", "Activity", "FALLS_or_ADL"])
-    .size()
-    .sort_values(ascending=False)
-)
-
-print("NaN per file: \n", nan_files)
-print(features_df.head())
-print(features_df.shape)
-
-#ELIMINAZIONE DELLE RIGHE DEI FACENTI RIFERIMENTO A FINESTRE CON DATI APPARTENENTI A SOGGETTI CHE HANNO SOLO FALLS
-
-feature_df_notonlyfalls = features_df[~features_df["Subj"].isin(["sub1", "sub6", "sub12", "sub13", "sub14", "sub15", "sub16", "sub17", "sub18", "sub19", "sub20", "sub21", "sub29", "sub30", "sub31" ])]
-print("Questo è il dataframe senza le righe dei soggetti che hanno solo cadute \n", feature_df_notonlyfalls[["acc_1_mean","Subj"]])
-
-
+#QUESTI RIPORTATI QUA SOTTO SONO DEI CHECK CHE SONO STATI EFFETTUATI SUL DATASET IN GENERALE
 
 print("Qui trovi i duplicati\n"
       ,dataset.duplicated()) #restituisce una serie di booleani che indica le righe duplicate
@@ -254,12 +209,13 @@ print("Qui ci sono i valori unici delle colonne\n", dataset[cat_col].nunique()) 
 
 print("Qui si sommano i valori mancanti tra le colonne, li si normalizzano e si moltiplicano per 100\n", round((dataset.isnull().sum()/dataset.shape[0])*100,2)) #.isnull() individua i valori mancanti, restituendo un dataframe di booleani. 
 #Somma i valori mancanti tra le colonne, li normalizza su tutte le righe e moltiplica per 100
-"""
-df1 = df.drop(columns=['Name', 'Ticket', 'Cabin']) #df.drop(columns=[])---> elimina delle specifiche colonne dal DataFrame
-"""
 
-#dataset[colonnainteressata] = dataset[colonnainteressata].fillna(dataset[colonnainteressata].mean()) #fillna()----> riempie i valori mancanti con valori specificati
-
+frequency = frequency_calculator(dataset)
+#frequency_std = frequency[frequency["Std_periodo"] > 0.4].sort_values("Std_periodo", ascending=False)
+print(frequency.groupby("Device")["F_mean"].agg(["mean", "min", "max"]))
+#print(frequency_std.groupby("Device")["F_mean"].agg(["mean", "min", "max"]))
+print(frequency)
+#print("I file che riportano la deviazione standard del periodo anomala sono: ",len(frequency_std), "\n", frequency_std)
 
 #INDIVIDUAZIONE DEGLI OUTLIERS E INSERIMENTO FLAG.
 dataset = outliers_identifier(dataset)
@@ -271,9 +227,6 @@ print(len(dataset[dataset["Is_Outlier"]==True]))
 print("I timestamp delle righe con valori mancanti sono", dataset.loc[dataset.isnull().any(axis=1),0])
 print("Il totale di righe che contengono valori mancanti sono\n", dataset.isnull().sum())
 
-
-#dataset.dropna(inplace=True) #elimina le righe in cui QUALSIASI COLONNA ha dei valori mancanti
-
 #DETERMINIAMO LA PERCENTUALE DI CADUTE VS NON CADUTE NEL DATASET
 print(len(dataset))
 percentuale_cadute = (dataset['FALLS_or_ADL']== 'FALLS').sum()/len(dataset)*100
@@ -281,7 +234,61 @@ print("La percentuale delle cadute su tutto il dataset è ", percentuale_cadute,
 percentuale_adl= (dataset['FALLS_or_ADL']== 'ADL').sum()/len(dataset)*100
 print("La percentuale delle non cadute su tutto il dataset è ", percentuale_adl, "%")
 
+#WINDOWING DEL DATASET
+
+all_features = []
+windows = []
+for (activity, id_file, subj, falls_or_adl), group in dataset.groupby(["Activity", "ID_File", "Subj", "FALLS_or_ADL"]):
+    windows = create_windows(
+        group,
+        window_sizens = 2000000000,
+        overlap_ns = 1000000000
+    )
+    
+    for window in windows:
+        row={}
+        for device, device_group in window.groupby("Device"):
+            features = extract_features(device_group)
+            for key, value in features.items():
+                row[f"{device}_{key}"] = value
+
+        row["Activity"] = activity
+        row["ID_File"] = id_file 
+        row["Subj"] = subj
+        row["FALLS_or_ADL"] = falls_or_adl
+        all_features.append(row)
+
+features_df = pd.DataFrame(all_features)
+#features_df.to_csv("features_dataset_complete.csv", index=False)
+#CHECK PER EVIDENZIARE LA PRESENZA DI VALORI MANCANTI ALL'INTERNO DELLE FINESTRE
+print(features_df.isna().sum().sort_values(ascending=False))
+nan_files = (
+    features_df[features_df.isna().any(axis=1)]
+    .groupby(["ID_File", "Activity", "FALLS_or_ADL"])
+    .size()
+    .sort_values(ascending=False)
+)
+
+print("NaN per file: \n", nan_files)
+print(features_df.head())
+print(features_df.shape)
+
+#ELIMINAZIONE DELLE RIGHE DEI FACENTI RIFERIMENTO A FINESTRE CON DATI APPARTENENTI A SOGGETTI CHE HANNO SOLO FALLS
+
+feature_df_notonlyfalls = features_df[~features_df["Subj"].isin(["sub1", "sub6", "sub12", "sub13", "sub14", "sub15", "sub16", "sub17", "sub18", "sub19", "sub20", "sub21", "sub29", "sub30", "sub31" ])]
+print("Questo è il dataframe senza le righe dei soggetti che hanno solo cadute \n", feature_df_notonlyfalls[["acc_1_mean","Subj"]])
+
+#SALVIAMO LE FEATURES CALCOLATE
+
+feature_df_notonlyfalls.to_csv("feature_notonlyfalls.csv", index=False)
+
+
+#dataset.dropna(inplace=True) #elimina le righe in cui QUALSIASI COLONNA ha dei valori mancanti
+
+
 #DIVISIONE DEI DATI DI TRAIN E DATI DI TEST
+"""
+QUESTA PARTE E' STATA COMMENTATA PERCHE' ABBIAMO DECISO DI UTILIZZARE SOLO UN SOTTOINSIEME DEL DATASET PER I NOSTRI ESPERIMENTI
 
 X = features_df.drop(columns = ["FALLS_or_ADL","Activity", "Subj"])
 Y = features_df["FALLS_or_ADL"]
@@ -290,9 +297,6 @@ print("Totale NaN in Y:", Y.isna().sum().sum())
 print(features_df["FALLS_or_ADL"].value_counts(),"\n")
 print(X.value_counts())
 print(Y.value_counts())
-
-"""PRIMA DI PASSARE LE FEATURES A RANDOM FOREST E' NECESSARIO TRASFORMARE LE FEATURES CHE CONTENGONO STRINGHE IN FEATURES NUMERICHE
-    UTILIZZANDO IL ONE HOT ENCODING"""
 
 groups= features_df["Subj"]
 gss = GroupShuffleSplit(
@@ -356,7 +360,7 @@ classification_rep_rf = classification_report(y_test, y_pred)
 
 print(f"Accuracy: {accuracy_rf:.2f}")
 print("\nClassification Report:\n", classification_rep_rf)
-
+"""
 #IL NOSTRO OBIETTIVO ORA è RIALLENARE I MODELLI CON UN DATAFRAME CHE ESCLUDE I SOGGETTI CHE HANNO EFFETTUATO SOLO CADUTE
 
 
@@ -391,6 +395,11 @@ X_test_notonlyfalls = X.iloc[test_idx]
 
 y_train_notonlyfalls = Y.iloc[train_idx]
 y_test_notonlyfalls = Y.iloc[test_idx]
+
+X_train_notonlyfalls.to_csv("X_train_notonlyfalls.csv", index=False)
+X_test_notonlyfalls.to_csv("X_test_notonlyfalls.csv", index=False)
+y_train_notonlyfalls.to_csv("y_train_notonlyfalls.csv", index=False)
+y_test_notonlyfalls.to_csv("y_test_notonlyfalls.csv", index=False)
 
 #ALLENAMENTO DI ISOLATION FOREST. PRENDIAMO SOLO I DATI RELATIVI ALLE ATTVIITA' QUOTIDIANE PER INDIVIDUARE LE ANOMALIE RISPETTO A QUESTI (LE CADUTE)
 
