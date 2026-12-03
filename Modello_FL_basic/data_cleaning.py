@@ -260,7 +260,7 @@ for (activity, id_file, subj, falls_or_adl), group in dataset.groupby(["Activity
 
 features_df = pd.DataFrame(all_features)
 #features_df.to_csv("features_dataset_complete.csv", index=False)
-#CHECK PER EVIDENZIARE LA PRESENZA DI VALORI MANCANTI ALL'INTERNO DELLE FINESTRE
+#CHECK PER EVIDENZIARE LA PRESENZA DI VALORI MANCANTI ALL'INTERNO DELLE FINESTRE 
 print(features_df.isna().sum().sort_values(ascending=False))
 nan_files = (
     features_df[features_df.isna().any(axis=1)]
@@ -273,6 +273,8 @@ print("NaN per file: \n", nan_files)
 print(features_df.head())
 print(features_df.shape)
 
+
+
 #ELIMINAZIONE DELLE RIGHE DEI FACENTI RIFERIMENTO A FINESTRE CON DATI APPARTENENTI A SOGGETTI CHE HANNO SOLO FALLS
 
 feature_df_notonlyfalls = features_df[~features_df["Subj"].isin(["sub1", "sub6", "sub12", "sub13", "sub14", "sub15", "sub16", "sub17", "sub18", "sub19", "sub20", "sub21", "sub29", "sub30", "sub31" ])]
@@ -282,13 +284,16 @@ print("Questo è il dataframe senza le righe dei soggetti che hanno solo cadute 
 
 feature_df_notonlyfalls.to_csv("feature_notonlyfalls.csv", index=False)
 
+counting_windows = features_df.groupby("Subj")["FALLS_or_ADL"].value_counts().unstack(fill_value=0)
+
+
 
 #dataset.dropna(inplace=True) #elimina le righe in cui QUALSIASI COLONNA ha dei valori mancanti
 
 
 #DIVISIONE DEI DATI DI TRAIN E DATI DI TEST
-"""
-QUESTA PARTE E' STATA COMMENTATA PERCHE' ABBIAMO DECISO DI UTILIZZARE SOLO UN SOTTOINSIEME DEL DATASET PER I NOSTRI ESPERIMENTI
+
+#QUESTA PARTE E' STATA COMMENTATA PERCHE' ABBIAMO DECISO DI UTILIZZARE SOLO UN SOTTOINSIEME DEL DATASET PER I NOSTRI ESPERIMENTI
 
 X = features_df.drop(columns = ["FALLS_or_ADL","Activity", "Subj"])
 Y = features_df["FALLS_or_ADL"]
@@ -317,6 +322,13 @@ X_test = X.iloc[test_idx]
 y_train = Y.iloc[train_idx]
 y_test = Y.iloc[test_idx]
 
+#DETERMINAZIONE DELLA COMPOSIZIONE DEI DATAFRAME DI TRAINING E DI TEST, VEDREMO CHE SOGGETTI FINISCONO NEI DATAFRAME DI TEST E QUALI IN QUELLI DI TRAIN
+
+soggetti_train =  features_df.iloc[train_idx]["Subj"].unique()
+soggetti_test = features_df.iloc[test_idx]["Subj"].unique()
+
+
+"""
 #ALLENAMENTO DI ISOLATION FOREST. PRENDIAMO SOLO I DATI RELATIVI ALLE ATTVIITA' QUOTIDIANE PER INDIVIDUARE LE ANOMALIE RISPETTO A QUESTI (LE CADUTE)
 
 if_classifier = IsolationForest(n_estimators = 100, random_state= 42)
@@ -396,10 +408,41 @@ X_test_notonlyfalls = X.iloc[test_idx]
 y_train_notonlyfalls = Y.iloc[train_idx]
 y_test_notonlyfalls = Y.iloc[test_idx]
 
+#DETERMINAZIONE DELLA COMPOSIZIONE DEI DATAFRAME DI TRAINING E DI TEST, VEDIAMO CHE SOGGETTI FINISCONO NEL DATAFRAME DI TEST E QUALI IN QUELLI DI TRAINING
+
+soggetti_train_notonlyfalls = feature_df_notonlyfalls.iloc[train_idx]["Subj"].unique()
+soggetti_test_notonlyfalls = feature_df_notonlyfalls.iloc[test_idx]["Subj"].unique()
+
+#SALVATAGGIO DEI DATAFRAME IN UN FILE CSV
+
 X_train_notonlyfalls.to_csv("X_train_notonlyfalls.csv", index=False)
 X_test_notonlyfalls.to_csv("X_test_notonlyfalls.csv", index=False)
 y_train_notonlyfalls.to_csv("y_train_notonlyfalls.csv", index=False)
 y_test_notonlyfalls.to_csv("y_test_notonlyfalls.csv", index=False)
+counting_windows.to_csv("counting_windows.csv", index="False")
+
+#SALVIAMO I SOGGETTI FACENTI PARTE DEL DATAFRAME CON ANCHE SOGGETTI CON SOLO CADUTE E I SOGGETTI FACENTI PARTE 
+#DEL DATAFRAME CON SOGGETTI CHE HANNO SOLO CADUTE E ADL IN DEI FILE TXT PER POTER FARE UN CONFRONTO SUI SOGGETTI 
+#FACENTI PARTE DEI DATAFRAME NELLE FASI DI TRAIN E DI TEST
+
+
+with open("Soggetti_train.txt", "w") as file:
+    for soggetto in soggetti_train:
+        file.write(str(soggetto) + " , ")
+
+with open("Soggetti_test.txt", "w") as file:
+    for soggetto in soggetti_test:
+        file.write(str(soggetto) + " , ")
+
+with open("Soggetti_train_notonlyfalls.txt", "w") as file:
+    for soggetto in soggetti_train_notonlyfalls:
+        file.write(str(soggetto) + " , ")
+
+with open("Soggetti_test_notonlyfalls.txt", "w") as file:
+    for soggetto in soggetti_test_notonlyfalls:
+        file.write(str(soggetto) + " , ")
+
+
 
 #ALLENAMENTO DI ISOLATION FOREST. PRENDIAMO SOLO I DATI RELATIVI ALLE ATTVIITA' QUOTIDIANE PER INDIVIDUARE LE ANOMALIE RISPETTO A QUESTI (LE CADUTE)
 
