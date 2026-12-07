@@ -1,0 +1,2 @@
+seed,num_clients,model,model_params,iso_accuracy,iso_recall,iso_precision,iso_f1,fed_accuracy,fed_recall,fed_precision,fed_f1
+42,6,rfc,"{'params': {'n_estimators': 100}, 'num_fed_trees': 100}",0.9409542314335061,0.726643598615917,0.6833716660956076,0.697275188278149,0.9604922279792746,0.889273356401384,0.7406340057636888,0.8081761006289309

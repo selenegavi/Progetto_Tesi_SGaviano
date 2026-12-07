@@ -32,9 +32,10 @@ def load_dataset():
 # A ogni giro del ciclo otteniamo subj e le relative righe di dati a lui riferite
 #y_train.loc[X_client.index] prende da y_train le etichette delle stesse righe, così X e y di ogni client restino allineati """
 
-  client_data, client_subjects = [], []
+  client_data, client_subjects, client_sizes = [], [], []
   for subj, X_client in X_train.groupby(subj_train): 
         client_subjects.append(subj)
+        client_sizes.append(len(X_client))
         client_data.append((X_client, y_train.loc[X_client.index]))
 
   for subj, (X_client, y_client) in zip(client_subjects, client_data):
@@ -43,6 +44,6 @@ def load_dataset():
   num_clients = len(client_subjects)
   print("\n",num_clients)
 
-  return X_test, y_test, subj_train, subj_test, client_data, num_clients
+  return X_test, y_test, subj_test, client_data, num_clients, client_sizes
 
     

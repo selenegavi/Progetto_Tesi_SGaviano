@@ -9,13 +9,11 @@ indipendenti individuati
 
 """
 from typing import List
-
 import numpy as np
 import pandas as pd
 import torch
 from sklearn.ensemble import RandomForestClassifier
 from datetime import datetime
-
 from utils import evaluate_rfc
 from data import load_dataset
 
@@ -23,18 +21,18 @@ from data import load_dataset
 
 def train_rfc(params, X, y):
     """
-    Trains an RSF model.
+    Trains an RFC model.
     """
     rfc = RandomForestClassifier(**params)
     rfc.fit(X, y)
     return rfc
 
 
-def fed_train_rfc(num_clients, num_trees, client_data, client_models, uniform_prob):
+def fed_train_rfc(num_clients, num_trees, client_sizes, client_models, uniform_prob):
     """Conta le finestre di tutti i client e calcola per ognuno la sua quota sul totale"""
-    tot_samples = sum([len(Xc) for Xc, _ in client_data])
+    tot_samples = sum(client_sizes)
     """Il client con il 20% dei dati totali riceve probabilità 0,2"""
-    prob = [len(Xc) / tot_samples for Xc, _ in client_data]
+    prob = [ size / tot_samples for size in client_sizes]
     """Estrae num_trees volte un client casuale, con quelle probabilità. In media il numero delle volte che
     esce un determinato client è proporzionale ai dati, ma c'è della casualità"""
     client_indices = np.random.choice([j for j in range(num_clients)], num_trees, p=prob)
@@ -60,9 +58,10 @@ def fed_train_rfc(num_clients, num_trees, client_data, client_models, uniform_pr
 
     fed_trees = []
     """Sceglie a caso n alberi dalla sua foresta"""
-    if uniform_prob:
-        for rfc, n in zip(client_models, trees_per_client):
-            fed_trees.extend(np.random.choice(rfc.estimators_, n))
+
+    for rfc, n in zip(client_models, trees_per_client):
+        fed_trees.extend(np.random.choice(rfc.estimators_, n, replace = False)) #E' stato aggiunto replace = False per fare in modo che lo stesso albero
+        #Non venga scelto più di una volta
         """else:
         tree_scores = []
         for rsf, (_, yc_t), (Xc_v, yc_v) in zip(client_models, client_data, val_client_data):
@@ -79,21 +78,31 @@ def fed_train_rfc(num_clients, num_trees, client_data, client_models, uniform_pr
             sim /= np.sum(sim)
             tree_scores.append(sim)"""
 
-        for rfc, n, prob in zip(client_models, trees_per_client, tree_scores):
-            fed_trees.extend(np.random.choice(rsf.estimators_, n, p=prob))
+        """for rfc, n, prob in zip(client_models, trees_per_client, tree_scores):
+            fed_trees.extend(np.random.choice(rfc.estimators_, n, p=prob))"""
 
     fed_model = RandomForestClassifier()
     fed_model.estimators_ = fed_trees
+    fed_model.estimators_ = fed_trees
+    """Prende il modello del primo client come riferimento, tanto hanno tutti le stesse classi e le stesse features.
+    Va fatto perché il modello federato non si allena con fit, ma effettua un'aggregazione, ma senza queste informazioni predict
+    non funziona"""
+    ref = client_models[0]
+    fed_model.classes_ = ref.classes_
+    fed_model.n_classes_ = ref.n_classes_
+    fed_model.n_outputs_ = ref.n_outputs_
+    fed_model.n_features_in_ = ref.n_features_in_
+    fed_model.feature_names_in_ = ref.feature_names_in_
     return fed_model
 
 
-def find_best_fed_result(num_fed_trees, X_test, y_test, client_data, iso_models,
+def find_best_fed_result(num_fed_trees, X_test, y_test, client_sizes, iso_models,
                          uniform_prob):
     best = -1000, None, 0 #Prepara una tupla con 3 valori: - Il punteggio migliore trovato fin'ora; - Il modello corrispondente; - Il suo numero di alberi
     """Parte da un punteggio bassissimo, in modo tale che il punteggio del primo modello provato sarà sicuramente migliore di questo
     e lo rimpiazzerà"""
     nt = num_fed_trees[0] #Scorre la lista dei numeri di alberi da provare
-    fed_model = fed_train_rfc(len(client_data), nt, client_data,iso_models, uniform_prob)
+    fed_model = fed_train_rfc(len(client_sizes), nt, client_sizes,iso_models, uniform_prob)
     """fed_c_idx, fed_c_idx_ipcw, fed_ibs = eval_rfc(fed_model, y_train, y_val, X_val)
         if (fed_c_idx_ipcw - 2 * fed_ibs) > best[0]:
             best = fed_c_idx_ipcw - 2 * fed_ibs, fed_model, nt
@@ -126,7 +135,8 @@ def rfc_exp(
     np.random.seed(seed)
 
     print(f"[{datetime.now()}] Preparing data...")
-    X_test, y_test, subj_test, client_data, num_clients= load_dataset()
+    X_test, y_test, subj_test, client_data, num_clients, client_sizes= load_dataset()
+    print(type(client_sizes), client_sizes)
     # train/test global model----> QUESTA PARTE E' STATA ELIMINATA PERCHE' NOI ABBIAMO GIA' 
     #TESTATO IL MODELLO CENTRALIZZATO
 
@@ -156,8 +166,9 @@ def rfc_exp(
     quindi verrà modificata in questo modo per questo motivo. La utilizzeremo ora solo col booleano True infatti,
     poi quando ci metteremo mano vedremo come modificarla... Il sottoinsieme di alberi verrà dunque scelto casualmente
     """
+ 
     nt, fed_accuracy, fed_recall, fed_precision, fed_f1 = find_best_fed_result(
-        num_fed_trees, X_test, y_test, client_data, iso_models, True)
+        num_fed_trees, X_test, y_test, client_sizes, iso_models, True)
 
 
     # return results as pandas dataframe
@@ -165,18 +176,26 @@ def rfc_exp(
     res = {
         "seed": [seed],
         "num_clients": [num_clients],
-        "model": ["rsf"],
+        "model": ["rfc"],
         "model_params": [{"params": rfc_params, "num_fed_trees": nt}],
         "iso_accuracy": [iso_accuracy],
         "iso_recall": [iso_recall],
         "iso_precision": [iso_precision],
         "iso_f1": [iso_f1],
-        "fed_recall": [fed_accuracy],
+        "fed_accuracy": [fed_accuracy],
         "fed_recall": [fed_recall],
         "fed_precision": [fed_precision],
         "fed_f1": [fed_f1],
     }
     return pd.DataFrame(res)
+#Usiamo gli stessi parametri del centralizzato
+num_fed_trees= [100]
+seed = 42
+rfc_params = {"n_estimators" : 100}
+res = rfc_exp(seed, rfc_params, num_fed_trees)
+print(res)
+res.to_csv("RFC_Results.csv", index = False)
+
 
 
 
