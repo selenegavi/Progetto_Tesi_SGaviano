@@ -19,11 +19,11 @@ from data import load_dataset
 
 
 
-def train_rfc(params, X, y):
+def train_rfc(params, X, y, seed):
     """
     Trains an RFC model.
     """
-    rfc = RandomForestClassifier(**params)
+    rfc = RandomForestClassifier(**params, random_state= seed)
     rfc.fit(X, y)
     return rfc
 
@@ -107,15 +107,9 @@ def find_best_fed_result(num_fed_trees, X_test, y_test, client_sizes, iso_models
         if (fed_c_idx_ipcw - 2 * fed_ibs) > best[0]:
             best = fed_c_idx_ipcw - 2 * fed_ibs, fed_model, nt
     _, best_model, nt = best"""
-    accuracy, recall, precision, f1 = eval_rfc(fed_model, y_test, X_test)
+    accuracy, recall, precision, f1 = evaluate_rfc(fed_model, y_test, X_test)
     return nt, accuracy, recall, precision, f1
 
-def eval_rfc(model, y_test, X_test):
-    """
-    Evaluates a RSF model returning concordance index, concordance index (IPCW), and brier score.
-    """
-    accuracy, recall, precision, f1 = evaluate_rfc(model,y_test, X_test)
-    return accuracy, recall, precision, f1
 
 
 def rfc_exp(
@@ -143,9 +137,9 @@ def rfc_exp(
     # train/test isolated models --> Qui ogni client allena autonomamente la propria foresta
     print(f"[{datetime.now()}] Training isolated models...")
     """Per ogni client, dunque per ogni coppia (X, y) presente in client_data, allena un modello sui suoi dati"""
-    iso_models = [train_rfc(rfc_params, X, y) for X, y in client_data] #client_data è generato dalla funzione data_loading
+    iso_models = [train_rfc(rfc_params, X, y, seed) for X, y in client_data] #client_data è generato dalla funzione data_loading
     """Valuta ogni modello sullo stesso test globale, mettendo i risultati in una tabella, una riga per client e una colonna per metrica"""
-    iso_metrics = np.array([eval_rfc(m, y_test, X_test) for m in iso_models]) #--> da modificare la funzione in modo tale che non chieda più y_train
+    iso_metrics = np.array([evaluate_rfc(m, y_test, X_test) for m in iso_models]) #--> da modificare la funzione in modo tale che non chieda più y_train
     """Fa la media della prima colonna per tutti i client e così via, per ottenere la prestazione media di un client
     che lavora da solo"""
     iso_accuracy = np.mean(iso_metrics[:, 0]).item()
@@ -190,11 +184,20 @@ def rfc_exp(
     return pd.DataFrame(res)
 #Usiamo gli stessi parametri del centralizzato
 num_fed_trees= [100]
-seed = 42
 rfc_params = {"n_estimators" : 100}
-res = rfc_exp(seed, rfc_params, num_fed_trees)
-print(res)
+seeds = [42,10]
+results= []
+for seed in seeds:
+    res = rfc_exp(seed, rfc_params, num_fed_trees)
+    results.append(res)
+results = pd.concat(results, ignore_index=True)
+metrics = ["fed_accuracy", "fed_recall", "fed_precision", "fed_f1"]
+riepilogo = results[metrics].agg(["mean", "std"])
+print(results)
+print(riepilogo)
 res.to_csv("RFC_Results.csv", index = False)
+riepilogo.to_csv("RFC_Riepilogo.csv", index = False)
+
 
 
 
