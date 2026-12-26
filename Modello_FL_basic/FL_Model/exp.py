@@ -1,6 +1,6 @@
 from typing import List
 import pandas as pd
-from FL_model import rfc_exp
+from FL_RandomForest import rfc_exp
 
 
 #Usiamo gli stessi parametri del centralizzato
