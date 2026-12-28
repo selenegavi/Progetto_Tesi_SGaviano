@@ -1,6 +1,7 @@
 from typing import List
 import pandas as pd
 from FL_RandomForest import rfc_exp
+from FL_IsolationForest import if_exp
 from centralized import centralized_train
 from utils import tabella_modelli
 
@@ -9,8 +10,12 @@ from utils import tabella_modelli
 num_fed_trees= [100]
 params = {"n_estimators" : 100}
 seeds = [42,10, 80, 52, 60, 70, 35, 25, 95, 85]
-results_federatedRF= []
-results_centralized = []
+results_federatedRF, results_federatedIF, results_centralized= [], [], []
+
+for seed in seeds:
+    res_if = if_exp(seed, params, num_fed_trees)
+    results_federatedIF.append(res_if)
+results_federatedIF = pd.concat(results_federatedIF, ignore_index=True)
 
 for seed in seeds:
     res_rf = rfc_exp(seed, params, num_fed_trees)
@@ -27,8 +32,10 @@ metrics_centr_if = ["central_if_accuracy", "central_if_recall", "central_if_prec
 metrics_centr_rf = ["central_rf_accuracy", "central_rf_recall", "central_rf_precision", "central_rf_f1"]
 
 tabella = pd.concat([
-    tabella_modelli(results_federatedRF, "fed", "RF federato"),
-    tabella_modelli(results_federatedRF, "iso", "RF isolati (media client)"),
+    tabella_modelli(results_federatedIF, "fed_IF", "IF federato"),
+    tabella_modelli(results_federatedIF, "iso_IF", "IF isolati (media client)"),
+    tabella_modelli(results_federatedRF, "fed_RF", "RF federato"),
+    tabella_modelli(results_federatedRF, "iso_RF", "RF isolati (media client)"),
     tabella_modelli(results_centralized, "central_rf", "RF centralizzato"),
     tabella_modelli(results_centralized, "central_if", "IF centralizzato")
 ])
